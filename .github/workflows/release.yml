@@ -1,9 +1,13 @@
 name: Release
 
-# 推送 v* 标签时构建 amd64 + arm64 镜像并发布到 GHCR（runtime 镜像每个架构在原生机器上构建，见 runtime 任务）：
-#   ghcr.io/<owner>/agent-sandbox-server:<version> / latest
-#   ghcr.io/<owner>/agent-sandbox-runtime:<version> / latest
+# 推送 v* 标签时构建 amd64 + arm64 镜像并发布到华为云 SWR（runtime 镜像每个架构在原生机器上构建，见 runtime 任务）：
+#   swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-server:<version> / latest
+#   swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime:<version> / latest
 # 然后打 amd64 / arm64 两个离线安装包（offline/build.sh），上传到同名 GitHub Release。
+#
+# 需要在仓库 Secrets 里配置：
+#   SWR_USERNAME  华为云 SWR 登录名（格式：区域@IAM用户，如 cn-north-4@XXXXX）
+#   SWR_PASSWORD  对应的密码/访问密钥
 #
 # 手动运行：
 #   不填 version：从所选分支构建镜像（只打 sha-xxxxxxx 标签），离线包只作为本次运行的 artifact
@@ -20,7 +24,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   prepare:
@@ -71,14 +74,14 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: swr.cn-north-4.myhuaweicloud.com
+          username: ${{ secrets.SWR_USERNAME }}
+          password: ${{ secrets.SWR_PASSWORD }}
 
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/agent-sandbox-server
+          images: swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-server
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -118,14 +121,14 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: swr.cn-north-4.myhuaweicloud.com
+          username: ${{ secrets.SWR_USERNAME }}
+          password: ${{ secrets.SWR_PASSWORD }}
 
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/agent-sandbox-runtime
+          images: swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime
 
       - id: build
         uses: docker/build-push-action@v6
@@ -133,7 +136,7 @@ jobs:
           context: ./runtime
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/agent-sandbox-runtime,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=release-agent-sandbox-runtime-${{ matrix.arch }}
           cache-to: type=gha,scope=release-agent-sandbox-runtime-${{ matrix.arch }},mode=max
 
@@ -166,14 +169,14 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: swr.cn-north-4.myhuaweicloud.com
+          username: ${{ secrets.SWR_USERNAME }}
+          password: ${{ secrets.SWR_PASSWORD }}
 
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/agent-sandbox-runtime
+          images: swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -183,7 +186,7 @@ jobs:
       - name: Create multi-arch manifest
         working-directory: ${{ runner.temp }}/digests
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/agent-sandbox-runtime
+          IMAGE: swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime
         run: |
           ls
           [ "$(ls | wc -l)" -eq 2 ] || { echo "应该有 amd64、arm64 两个 digest"; exit 1; }
@@ -216,13 +219,13 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: swr.cn-north-4.myhuaweicloud.com
+          username: ${{ secrets.SWR_USERNAME }}
+          password: ${{ secrets.SWR_PASSWORD }}
 
       - name: Build bundle
         env:
-          IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/
+          IMAGE_PREFIX: swr.cn-north-4.myhuaweicloud.com/maxkb/
           OUT_DIR: dist
         run: offline/build.sh "${{ needs.prepare.outputs.version }}" "${{ matrix.arch }}" "${{ needs.prepare.outputs.source_tag }}"
 

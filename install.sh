@@ -11,7 +11,7 @@
 #   SANDBOX_PORT  API 端口，默认 8090
 #   MIRROR=aliyun 安装 Docker 时使用阿里云镜像源（国内服务器）
 #   AGENT_SANDBOX_SKIP_PULL=1  不拉取镜像（离线安装：先用 docker load 导入镜像）
-#   AGENT_SANDBOX_IMAGE_PREFIX 镜像仓库前缀，默认 ghcr.io/runify-dev/，可改为自建的镜像仓库
+#   AGENT_SANDBOX_IMAGE_PREFIX 镜像仓库前缀，默认 swr.cn-north-4.myhuaweicloud.com/maxkb/，可改为自建的镜像仓库
 #   SEARXNG_IMAGE 网页搜索服务的镜像，默认 Docker Hub 上的 searxng/searxng，拉取慢时可换成镜像站（也可以写在 .env 里）
 #
 # 脚本只需要下载这一个文件，compose 配置和 SearXNG 配置内嵌在下面的 write_compose、write_searxng_settings 中。
@@ -26,7 +26,7 @@ VERSION="${VERSION:-latest}"
 SANDBOX_BIND="${SANDBOX_BIND:-127.0.0.1}"
 SANDBOX_PORT="${SANDBOX_PORT:-8090}"
 # 要和 write_compose 里 searxng 服务的默认镜像一致
-SEARXNG_DEFAULT_IMAGE="searxng/searxng:2026.12.12-24d2ed53d"
+SEARXNG_DEFAULT_IMAGE="swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-searxng:latest"
 
 log() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -59,11 +59,11 @@ write_compose() {
 # 运行时镜像较大，服务第一次启动时如果本地没有会自动拉取，期间 /healthz 不可用
 services:
   sandbox-server:
-    image: ${AGENT_SANDBOX_IMAGE_PREFIX-ghcr.io/runify-dev/}agent-sandbox-server:${AGENT_SANDBOX_VERSION:-latest}
+    image: ${AGENT_SANDBOX_IMAGE_PREFIX-swr.cn-north-4.myhuaweicloud.com/maxkb/}agent-sandbox-server:${AGENT_SANDBOX_VERSION:-latest}
     restart: unless-stopped
     environment:
       SANDBOX_API_KEY: ${SANDBOX_API_KEY:?SANDBOX_API_KEY is required}
-      SANDBOX_IMAGE: ${AGENT_SANDBOX_IMAGE_PREFIX-ghcr.io/runify-dev/}agent-sandbox-runtime:${AGENT_SANDBOX_VERSION:-latest}
+      SANDBOX_IMAGE: ${AGENT_SANDBOX_IMAGE_PREFIX-swr.cn-north-4.myhuaweicloud.com/maxkb/}agent-sandbox-runtime:${AGENT_SANDBOX_VERSION:-latest}
       SANDBOX_DATA_ROOT: ${SANDBOX_DATA_ROOT:?SANDBOX_DATA_ROOT is required}
       SANDBOX_NETWORK: ${SANDBOX_NETWORK:-proxy}
       SANDBOX_EGRESS_ALLOWLIST: ${SANDBOX_EGRESS_ALLOWLIST:-pypi.org,files.pythonhosted.org,registry.npmjs.org}
@@ -233,7 +233,7 @@ set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
-RUNTIME_IMAGE="${AGENT_SANDBOX_IMAGE_PREFIX-ghcr.io/runify-dev/}agent-sandbox-runtime:${AGENT_SANDBOX_VERSION}"
+RUNTIME_IMAGE="${AGENT_SANDBOX_IMAGE_PREFIX-swr.cn-north-4.myhuaweicloud.com/maxkb/}agent-sandbox-runtime:${AGENT_SANDBOX_VERSION}"
 SEARXNG_IMAGE="${SEARXNG_IMAGE:-$SEARXNG_DEFAULT_IMAGE}"
 search_on() { case ",${COMPOSE_PROFILES:-}," in *,search,*) return 0 ;; *) return 1 ;; esac; }
 if [ -z "${AGENT_SANDBOX_SKIP_PULL:-}" ]; then

@@ -8,7 +8,7 @@
 #   source-tag  从仓库拉取的镜像 tag，默认等于 version（CI 里用 sha-xxxxxxx）
 #
 # 环境变量：
-#   IMAGE_PREFIX  镜像仓库前缀，默认 ghcr.io/runify-dev/（要和 install.sh 的默认前缀一致）
+#   IMAGE_PREFIX  镜像仓库前缀，默认 swr.cn-north-4.myhuaweicloud.com/maxkb/（要和 install.sh 的默认前缀一致）
 #   OUT_DIR       输出目录，默认 dist
 #   SEARXNG_IMAGE SearXNG 镜像，默认取 install.sh 里的 SEARXNG_DEFAULT_IMAGE（安装时按这个名字找镜像，两边要一致）
 #
@@ -19,7 +19,7 @@ set -euo pipefail
 VERSION="$1"
 ARCH="$2"
 SRC_TAG="${3:-$VERSION}"
-PREFIX="${IMAGE_PREFIX:-ghcr.io/runify-dev/}"
+PREFIX="${IMAGE_PREFIX:-swr.cn-north-4.myhuaweicloud.com/maxkb/}"
 OUT_DIR="${OUT_DIR:-dist}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
