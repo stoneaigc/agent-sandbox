@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Agent Sandbox 一键安装 / 升级脚本（Linux，需要 root）
 #
-#   curl -fsSL https://raw.githubusercontent.com/runify-dev/agent-sandbox/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/stoneaigc/agent-sandbox/main/install.sh | sudo bash
+#   （国内服务器拉 raw.githubusercontent.com 困难时，把本文件 scp 到服务器执行：sudo bash install.sh）
 #
 # 可用环境变量覆盖默认值（sudo 需要用 sudo -E 或写在 sudo 后面，如 sudo VERSION=0.1.0 bash）：
 #   INSTALL_DIR   安装目录，默认 /opt/agent-sandbox
@@ -12,14 +13,15 @@
 #   MIRROR=aliyun 安装 Docker 时使用阿里云镜像源（国内服务器）
 #   AGENT_SANDBOX_SKIP_PULL=1  不拉取镜像（离线安装：先用 docker load 导入镜像）
 #   AGENT_SANDBOX_IMAGE_PREFIX 镜像仓库前缀，默认 swr.cn-north-4.myhuaweicloud.com/maxkb/，可改为自建的镜像仓库
-#   SEARXNG_IMAGE 网页搜索服务的镜像，默认 Docker Hub 上的 searxng/searxng，拉取慢时可换成镜像站（也可以写在 .env 里）
+#   SEARXNG_IMAGE 网页搜索服务的镜像，默认华为 SWR 上的 agent-sandbox-searxng（也可以写在 .env 里）
 #
 # 脚本只需要下载这一个文件，compose 配置和 SearXNG 配置内嵌在下面的 write_compose、write_searxng_settings 中。
+# .env（含随机生成的 API key 和各密钥）由脚本自动创建，无需手工准备任何配置。
 #
 # 重复执行即为升级：保留已有的 .env（包括 API key），拉取新镜像并重启服务。
 set -euo pipefail
 
-REPO_RAW="https://raw.githubusercontent.com/runify-dev/agent-sandbox/main"
+REPO_RAW="https://raw.githubusercontent.com/stoneaigc/agent-sandbox/main"
 INSTALL_DIR="${INSTALL_DIR:-/opt/agent-sandbox}"
 DATA_DIR="${DATA_DIR:-$INSTALL_DIR/data}"
 VERSION="${VERSION:-latest}"
@@ -117,7 +119,7 @@ services:
   # 网页搜索（沙箱里的 websearch 命令用）：沙箱经上面的 TCP 转发访问，不暴露端口。
   # .env 里 COMPOSE_PROFILES 含 search 时启动；配置在同目录的 searxng/settings.yml
   searxng:
-    image: ${SEARXNG_IMAGE:-searxng/searxng:2026.12.12-24d2ed53d}
+    image: ${SEARXNG_IMAGE:-swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-searxng:latest}
     profiles: ["search"]
     restart: unless-stopped
     environment:
