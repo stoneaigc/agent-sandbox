@@ -1,0 +1,76 @@
+# 部署用 compose：镜像全部来自华为 SWR，本地不做任何构建
+# 用法：
+#   配置 .env（至少 SANDBOX_API_KEY）后：docker compose -f docker-compose.prod.yml pull && \
+#                                        docker compose -f docker-compose.prod.yml up -d
+#
+# .env 示例：
+#   SANDBOX_API_KEY=openssl rand -hex 32 生成
+#   SANDBOX_CPUS=4              # 做配音/渲染/截图建议 2～4 核
+#   SANDBOX_MEMORY_MB=4096
+#   SANDBOX_EGRESS_ALLOWLIST=pypi.org,files.pythonhosted.org,registry.npmjs.org
+#
+# runtime 镜像说明：沙箱容器跑的是 runtime 镜像，不是 server 镜像。
+# 默认从 SWR 拉取（构建时已发布双架构）；要改用本地构建的 runtime 时设置：
+#   SANDBOX_RUNTIME_IMAGE=agent-sandbox-runtime:latest
+
+services:
+  sandbox-server:
+    image: ${SANDBOX_SERVER_IMAGE:-swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-server:v1.0.0}
+    # 显式命名容器，去掉 Compose 默认的 -1 序号后缀；代价是该服务不能再 --scale 扩副本
+    container_name: sandbox-server
+    restart: unless-stopped
+    environment:
+      SANDBOX_API_KEY: ${SANDBOX_API_KEY:?SANDBOX_API_KEY is required}
+      # 沙箱容器使用的 runtime 镜像（本地 tag 或 SWR 地址，见文件头说明）
+      SANDBOX_IMAGE: ${SANDBOX_RUNTIME_IMAGE:-swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-runtime:latest}
+      SANDBOX_DATA_ROOT: ${SANDBOX_DATA_ROOT:-/opt}
+      # 每个沙箱容器的资源上限。做视频配音、渲染、截图时 1 核偏慢，建议 2～4 核
+      SANDBOX_CPUS: ${SANDBOX_CPUS:-1.0}
+      SANDBOX_MEMORY_MB: ${SANDBOX_MEMORY_MB:-1024}
+      # none：断网；proxy：只能通过白名单代理访问外网
+      SANDBOX_NETWORK: ${SANDBOX_NETWORK:-proxy}
+      SANDBOX_EGRESS_ALLOWLIST: ${SANDBOX_EGRESS_ALLOWLIST:-pypi.org,files.pythonhosted.org,registry.npmjs.org}
+      SANDBOX_EGRESS_PRIVATE_CIDRS: ${SANDBOX_EGRESS_PRIVATE_CIDRS:-}
+      SANDBOX_EGRESS_PORTS: ${SANDBOX_EGRESS_PORTS:-80,443}
+      # 用户可以自己批准开通的范围（业务后端调 PUT /v1/scopes/{scope}/egress/{domain}），逗号分隔：*、example.com、*.example.com、IP、CIDR；为空时不能
+      SANDBOX_EGRESS_APPROVABLE: ${SANDBOX_EGRESS_APPROVABLE:-}
+      SANDBOX_EGRESS_GRANT_TTL: ${SANDBOX_EGRESS_GRANT_TTL:-720h}
+      SANDBOX_EGRESS_GRANT_MAX_TTL: ${SANDBOX_EGRESS_GRANT_MAX_TTL:-720h}
+      # TCP 转发：沙箱连 sandbox-egress-proxy:<监听端口> 转到目标。8888=searxng:8080 是给 websearch 用的搜索服务，
+      # 自己配数据库等转发时记得把它一起写上，比如 8888=searxng:8080,5432=10.0.0.8:5432
+      SANDBOX_TCP_FORWARDS: ${SANDBOX_TCP_FORWARDS:-8888=searxng:8080}
+      SANDBOX_PIP_INDEX_URL: ${SANDBOX_PIP_INDEX_URL:-}
+      SANDBOX_NPM_REGISTRY: ${SANDBOX_NPM_REGISTRY:-}
+      # 加密 secret 环境变量的密钥：openssl rand -base64 32，不配置时不能保存 secret
+      SANDBOX_SECRET_KEY: ${SANDBOX_SECRET_KEY:-}
+      # SANDBOX_RUNTIME: runsc   # 宿主机安装 gVisor 后打开
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 挂载源路径由宿主机上的 dockerd 解析，所以服务容器内外的路径必须一致
+      - ${SANDBOX_DATA_ROOT:-/opt}:${SANDBOX_DATA_ROOT:-/opt}
+    networks:
+      # default 网络用于暴露 API 端口，也是白名单代理访问外网的出口
+      default: {}
+      egress:
+        aliases: [sandbox-egress-proxy]
+    ports:
+      - "127.0.0.1:8090:8090"
+
+  # 网页搜索（沙箱里的 websearch 命令用，不需要搜索 API 的 key）：SearXNG 汇总 bing、百度、搜狗等搜索引擎的结果。
+  # 不暴露端口、不接入沙箱网络，沙箱只能通过上面的 TCP 转发访问它；它自己直接出网，不受沙箱白名单限制。
+  # 配置在 searxng/settings.yml（启用哪些搜索引擎等），改完 docker compose -f docker-compose.prod.yml up -d searxng
+  searxng:
+    image: ${SEARXNG_IMAGE:-swr.cn-north-4.myhuaweicloud.com/maxkb/agent-sandbox-searxng:latest}
+    container_name: searxng
+    restart: unless-stopped
+    environment:
+      # 只用于内部签名，不对外：没有配置时用一个固定值，生产环境应设置随机值
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-agent-sandbox-searxng-dev-secret}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+networks:
+  # 沙箱容器只接入这个网络。internal 网络没有出网路由，只能访问同网络里的白名单代理
+  egress:
+    name: agent-sandbox-egress
+    internal: true
