@@ -224,6 +224,20 @@ if [ -f "$ENV_FILE" ]; then
   if ! grep -q '^COMPOSE_PROFILES=' "$ENV_FILE"; then
     printf '# 网页搜索服务 SearXNG（websearch 命令用），不要时改成空\nCOMPOSE_PROFILES=search\n' >>"$ENV_FILE"
   fi
+  # compose 里这两个是必填守卫（:?），旧 .env 可能没有：补上，保证 compose 能解析
+  if ! grep -q '^SANDBOX_API_KEY=' "$ENV_FILE"; then
+    echo "SANDBOX_API_KEY=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" >>"$ENV_FILE"
+    log "旧配置缺 SANDBOX_API_KEY，已随机生成新的（调用方需更新为这个 key）"
+  fi
+  if ! grep -q '^SANDBOX_DATA_ROOT=' "$ENV_FILE"; then
+    echo "SANDBOX_DATA_ROOT=$DATA_DIR" >>"$ENV_FILE"
+    log "旧配置缺 SANDBOX_DATA_ROOT，已设为 $DATA_DIR"
+    # 曾用旧 compose（默认 DATA_ROOT=/opt）跑过且数据还在时，沿用旧值才看得到已有沙箱数据
+    if [ -d /opt/user ] && [ "$DATA_DIR" != "/opt" ]; then
+      sed -i.bak "s|^SANDBOX_DATA_ROOT=.*|SANDBOX_DATA_ROOT=/opt|" "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+      log "检测到 /opt/user 已有沙箱数据，SANDBOX_DATA_ROOT 改为 /opt 以保留原有数据"
+    fi
+  fi
 else
   log "生成配置 $ENV_FILE"
   umask 077
