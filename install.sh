@@ -238,6 +238,18 @@ if [ -f "$ENV_FILE" ]; then
       log "检测到 /opt/user 已有沙箱数据，SANDBOX_DATA_ROOT 改为 /opt 以保留原有数据"
     fi
   fi
+  # 旧 .env 没有出网管控的完整配置项：补一段注释说明（去掉行首 # 生效，不影响现有行为）
+  if ! grep -q '^#\?SANDBOX_EGRESS_PRIVATE_CIDRS=' "$ENV_FILE"; then
+    cat >>"$ENV_FILE" <<'EGRESS'
+# —— 出网管控可选项（默认值见 docker-compose.yml，去掉行首 # 生效）——
+# 允许访问的公网域名，逗号分隔；upload 工具上传 OSS 报 "host not in allowlist" 时把 OSS 域名加进 SANDBOX_EGRESS_ALLOWLIST
+# SANDBOX_EGRESS_PORTS=80,443
+# 放行的内网网段（OSS/文件服务在内网时才需要）
+# SANDBOX_EGRESS_PRIVATE_CIDRS=
+# 用户可自助批准访问的域名
+# SANDBOX_EGRESS_APPROVABLE=
+EGRESS
+  fi
 else
   log "生成配置 $ENV_FILE"
   umask 077
@@ -249,8 +261,19 @@ SANDBOX_DATA_ROOT=$DATA_DIR
 AGENT_SANDBOX_VERSION=$VERSION
 SANDBOX_BIND=$SANDBOX_BIND
 SANDBOX_PORT=$SANDBOX_PORT
-# 白名单代理允许访问的域名，* 表示所有公网
+# —— 出网管控（沙箱唯一出口是白名单代理，所有域名默认拦截）——
+# 允许访问的公网域名，逗号分隔；*.example.com 匹配子域（不含 example.com 本身）
+# upload 工具上传文件到 OSS 时报 "host ... is not in allowlist"，就是要把 OSS 域名加到这里
 SANDBOX_EGRESS_ALLOWLIST=pypi.org,files.pythonhosted.org,registry.npmjs.org
+# 允许的出网端口
+SANDBOX_EGRESS_PORTS=80,443
+# 放行的内网网段（OSS/文件服务部署在内网时才需要，如 10.0.0.0/8）；为空时内网全部拒绝
+SANDBOX_EGRESS_PRIVATE_CIDRS=
+# 用户可自助批准访问的域名（业务后端调授权接口用）；为空时只能管理员改上面的白名单
+SANDBOX_EGRESS_APPROVABLE=
+# 用户批准的网络授权有效期
+SANDBOX_EGRESS_GRANT_TTL=720h
+SANDBOX_EGRESS_GRANT_MAX_TTL=720h
 # 网页搜索服务 SearXNG（websearch 命令用），不要时改成空（服务器完全不能上网时它搜不到结果）
 COMPOSE_PROFILES=search
 SEARXNG_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
